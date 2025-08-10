@@ -158,6 +158,14 @@ type DevInfoData struct {
 	_         uintptr
 }
 
+// DevInterfaceData is a device interface structure (references a device interface instance in a device information set)
+type DevInterfaceData struct {
+	size               uint32
+	InterfaceClassGUID GUID
+	Flags              uint32
+	_                  uintptr
+}
+
 // DevInfoListDetailData is a structure for detailed information on a device information set (used for SetupDiGetDeviceInfoListDetail which supersedes the functionality of SetupDiGetDeviceInfoListClass).
 type DevInfoListDetailData struct {
 	size                uint32 // Use unsafeSizeOf method
@@ -945,6 +953,19 @@ func SetupDiEnumDeviceInfo(deviceInfoSet DevInfo, memberIndex int) (*DevInfoData
 // EnumDeviceInfo method returns a DevInfoData structure that specifies a device information element in a device information set.
 func (deviceInfoSet DevInfo) EnumDeviceInfo(memberIndex int) (*DevInfoData, error) {
 	return SetupDiEnumDeviceInfo(deviceInfoSet, memberIndex)
+}
+
+// SetupDiEnumDeviceInterfaces function enumerates the device interfaces that are contained in a device information set.
+func SetupDiEnumDeviceInterfaces(deviceInfoSet DevInfo, deviceInfoData *DevInfoData, interfaceClassGUID *GUID, memberIndex int) (*DevInterfaceData, error) {
+	data := &DevInterfaceData{}
+	data.size = uint32(unsafe.Sizeof(*data))
+
+	return data, setupDiEnumDeviceInterfaces(deviceInfoSet, deviceInfoData, interfaceClassGUID, uint32(memberIndex), data)
+}
+
+// EnumDeviceInterfaces method enumerates the device interfaces that are contained in a device information set.
+func (deviceInfoSet DevInfo) EnumDeviceInterfaces(deviceInfoData *DevInfoData, interfaceClassGUID *GUID, memberIndex int) (*DevInterfaceData, error) {
+	return SetupDiEnumDeviceInterfaces(deviceInfoSet, deviceInfoData, interfaceClassGUID, memberIndex)
 }
 
 // SetupDiDestroyDeviceInfoList function deletes a device information set and frees all associated memory.
