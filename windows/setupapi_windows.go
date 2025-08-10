@@ -166,6 +166,33 @@ type DevInterfaceData struct {
 	_                  uintptr
 }
 
+// DevInterfaceDetailData is a device interface detail structure (contains the device path and additional information)
+type DevInterfaceDetailData struct {
+	size       uint32
+	devicePath [1]uint16 // Variable length array, actual size determined at runtime
+}
+
+func (data *DevInterfaceDetailData) DevicePath() string {
+	if data == nil {
+		return ""
+	}
+	// Calculate the actual length based on the size field
+	pathLen := (data.size - uint32(unsafe.Offsetof(data.devicePath))) / 2
+	if pathLen <= 0 {
+		return ""
+	}
+
+	// Create a slice from the variable-length array
+	sl := struct {
+		addr *uint16
+		len  int
+		cap  int
+	}{&data.devicePath[0], int(pathLen), int(pathLen)}
+	path := *(*[]uint16)(unsafe.Pointer(&sl))
+
+	return UTF16ToString(path)
+}
+
 // DevInfoListDetailData is a structure for detailed information on a device information set (used for SetupDiGetDeviceInfoListDetail which supersedes the functionality of SetupDiGetDeviceInfoListClass).
 type DevInfoListDetailData struct {
 	size                uint32 // Use unsafeSizeOf method
@@ -955,6 +982,8 @@ func (deviceInfoSet DevInfo) EnumDeviceInfo(memberIndex int) (*DevInfoData, erro
 	return SetupDiEnumDeviceInfo(deviceInfoSet, memberIndex)
 }
 
+//sys	setupDiEnumDeviceInterfaces(deviceInfoSet DevInfo, deviceInfoData *DevInfoData, interfaceClassGUID *GUID, memberIndex uint32, deviceInterfaceData *DevInterfaceData) (err error) = setupapi.SetupDiEnumDeviceInterfaces
+
 // SetupDiEnumDeviceInterfaces function enumerates the device interfaces that are contained in a device information set.
 func SetupDiEnumDeviceInterfaces(deviceInfoSet DevInfo, deviceInfoData *DevInfoData, interfaceClassGUID *GUID, memberIndex int) (*DevInterfaceData, error) {
 	data := &DevInterfaceData{}
@@ -966,6 +995,35 @@ func SetupDiEnumDeviceInterfaces(deviceInfoSet DevInfo, deviceInfoData *DevInfoD
 // EnumDeviceInterfaces method enumerates the device interfaces that are contained in a device information set.
 func (deviceInfoSet DevInfo) EnumDeviceInterfaces(deviceInfoData *DevInfoData, interfaceClassGUID *GUID, memberIndex int) (*DevInterfaceData, error) {
 	return SetupDiEnumDeviceInterfaces(deviceInfoSet, deviceInfoData, interfaceClassGUID, memberIndex)
+}
+
+//sys	setupDiGetDeviceInterfaceDetail(deviceInfoSet DevInfo, deviceInterfaceData *DevInterfaceData, deviceInterfaceDetailData *DevInterfaceDetailData, deviceInterfaceDetailDataSize uint32, requiredSize *uint32, deviceInfoData *DevInfoData) (err error) = setupapi.SetupDiGetDeviceInterfaceDetailW
+
+// SetupDiGetDeviceInterfaceDetail function returns details about a device interface.
+func SetupDiGetDeviceInterfaceDetail(deviceInfoSet DevInfo, deviceInterfaceData *DevInterfaceData, deviceInfoData *DevInfoData) (*DevInterfaceDetailData, error) {
+	// First call to get required size
+	var reqSize uint32
+	err := setupDiGetDeviceInterfaceDetail(deviceInfoSet, deviceInterfaceData, nil, 0, &reqSize, deviceInfoData)
+	if err != ERROR_INSUFFICIENT_BUFFER {
+		return nil, err
+	}
+
+	// Allocate buffer with required size
+	buf := make([]byte, reqSize)
+	detailData := (*DevInterfaceDetailData)(unsafe.Pointer(&buf[0]))
+	detailData.size = reqSize
+
+	err = setupDiGetDeviceInterfaceDetail(deviceInfoSet, deviceInterfaceData, detailData, reqSize, &reqSize, deviceInfoData)
+	if err != nil {
+		return nil, err
+	}
+
+	return detailData, nil
+}
+
+// DeviceInterfaceDetail method returns details about a device interface.
+func (deviceInfoSet DevInfo) DeviceInterfaceDetail(deviceInterfaceData *DevInterfaceData, deviceInfoData *DevInfoData) (*DevInterfaceDetailData, error) {
+	return SetupDiGetDeviceInterfaceDetail(deviceInfoSet, deviceInterfaceData, deviceInfoData)
 }
 
 // SetupDiDestroyDeviceInfoList function deletes a device information set and frees all associated memory.
